@@ -124,6 +124,15 @@ function sendToPrinter(host: string, port: number, data: Buffer) {
 }
 
 export async function POST(request: Request) {
+  // On Vercel the printer is out of reach (it sits on the booth's local
+  // network), so refuse at once instead of waiting for a connection timeout.
+  if (process.env.VERCEL) {
+    return Response.json(
+      { error: "Printing is only available at the booth." },
+      { status: 404 },
+    );
+  }
+
   const host = process.env.PRINTER_IP?.trim() ?? "";
   const port = Number(process.env.PRINTER_PORT ?? "9100");
   const width = Number(process.env.PRINTER_WIDTH ?? "576");

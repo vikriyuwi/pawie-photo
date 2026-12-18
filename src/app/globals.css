@@ -446,6 +446,10 @@ a:focus-visible {
   color: var(--ink);
 }
 
+.button-download.is-first {
+  margin-top: 25px;
+}
+
 .button-download:not(:disabled):hover {
   background: rgba(0, 0, 0, 0.05);
 }

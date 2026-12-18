@@ -15,6 +15,7 @@ import {
 import { renderKeepsakeJpeg, saveImage } from "./save-image";
 
 const PHOTO_COUNT = 2;
+const PRINTING_ENABLED = process.env.PRINTING_ENABLED === "true";
 
 export default function Home() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -264,7 +265,11 @@ export default function Home() {
             <span className="step-number">02</span>
             <div>
               <h2>Your keepsake</h2>
-              <p>Pick a style, then print or download it.</p>
+              <p>
+                {PRINTING_ENABLED
+                  ? "Pick a style, then print or download it."
+                  : "Pick a style, then download it."}
+              </p>
             </div>
           </div>
 
@@ -284,19 +289,22 @@ export default function Home() {
           </div>
 
           <Keepsake template={template} photos={photos} sheetRef={keepsakeRef} />
-          <PrintKeepsake template={template} photos={photos} sheetRef={printSheetRef} />
-
+          {PRINTING_ENABLED && (
+            <>
+              <PrintKeepsake template={template} photos={photos} sheetRef={printSheetRef} />
+              <button
+                className="button button-print"
+                disabled={!canPrint}
+                onClick={printTicket}
+                type="button"
+              >
+                <span aria-hidden="true">{printing ? "…" : "↗"}</span>
+                {printing ? "Printing…" : `Print my ${templateLabel.toLowerCase()}`}
+              </button>
+            </>
+          )}
           <button
-            className="button button-print"
-            disabled={!canPrint}
-            onClick={printTicket}
-            type="button"
-          >
-            <span aria-hidden="true">{printing ? "…" : "↗"}</span>
-            {printing ? "Printing…" : `Print my ${templateLabel.toLowerCase()}`}
-          </button>
-          <button
-            className="button button-download"
+            className={`button button-download${PRINTING_ENABLED ? "" : " is-first"}`}
             disabled={!hasPhotos}
             onClick={downloadTicket}
             type="button"
@@ -305,8 +313,12 @@ export default function Home() {
             Download as JPG
           </button>
           {ticketError && <p className="message error-message">{ticketError}</p>}
-          {!canPrint && !ticketError && (
-            <p className="print-hint">Capture both photos to print or download.</p>
+          {!hasPhotos && !ticketError && (
+            <p className="print-hint">
+              {PRINTING_ENABLED
+                ? "Capture both photos to print or download."
+                : "Capture both photos to download."}
+            </p>
           )}
         </div>
       </section>
