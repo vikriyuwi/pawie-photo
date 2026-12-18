@@ -83,7 +83,8 @@ function useGrayscale(photos: string[], enabled: boolean) {
     };
   }, [photos, enabled]);
 
-  return converted.source === photos ? converted.result : photos;
+  const ready = converted.source === photos;
+  return [ready ? converted.result : photos, ready] as const;
 }
 
 function Photo({ src, index }: { src?: string; index: number }) {
@@ -263,10 +264,13 @@ function MovieTicket({ photos }: { photos: string[] }) {
 }
 
 function Newspaper({ photos }: { photos: string[] }) {
-  const grayPhotos = useGrayscale(photos, true);
+  const [grayPhotos, grayReady] = useGrayscale(photos, true);
 
   return (
-    <div className={`${styles.sheetInner} ${styles.newspaper}`}>
+    <div
+      className={`${styles.sheetInner} ${styles.newspaper}`}
+      data-pending={photos.length > 0 && !grayReady ? "" : undefined}
+    >
       <div className={styles.npLogo}>
         <PawieLogo />
       </div>

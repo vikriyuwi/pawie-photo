@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { domToJpeg, domToPng } from "modern-screenshot";
+import { domToPng } from "modern-screenshot";
 import {
   KEEPSAKE_HEIGHT,
   KEEPSAKE_WIDTH,
@@ -12,6 +12,7 @@ import {
   TEMPLATES,
   type TemplateId,
 } from "./keepsake";
+import { renderKeepsakeJpeg, saveImage } from "./save-image";
 
 const PHOTO_COUNT = 2;
 
@@ -27,6 +28,12 @@ export default function Home() {
   const [ticketError, setTicketError] = useState("");
   const [cameraReady, setCameraReady] = useState(false);
   const [printing, setPrinting] = useState(false);
+  // The keepsake JPG, made ahead of time so a tap can save it instantly.
+  const [prepared, setPrepared] = useState<{
+    template: TemplateId;
+    photos: string[];
+    blob: Blob;
+  } | null>(null);
 
   // On phones the keepsake sits far below the camera: once both photos are in,
   // bring it into view so the guest sees their result without hunting for it.
@@ -120,27 +127,46 @@ export default function Home() {
     }
   }
 
+  // Re-made whenever the photos or the style change. Waits a moment so quick
+  // style switches don't each start a render.
+  useEffect(() => {
+    const sheet = keepsakeRef.current;
+    if (photos.length !== PHOTO_COUNT || !sheet) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      renderKeepsakeJpeg(sheet)
+        .then((blob) => {
+          if (!cancelled) setPrepared({ template, photos, blob });
+        })
+        .catch(() => {});
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [template, photos]);
+
   async function downloadTicket() {
     const sheet = keepsakeRef.current;
     if (photos.length !== PHOTO_COUNT || !sheet) return;
     setTicketError("");
+    const filename = `little-photo-club-${template}-${new Date().toISOString().slice(0, 10)}.jpg`;
+    const ready =
+      prepared?.template === template && prepared.photos === photos ? prepared.blob : null;
 
+    let blob = ready;
     try {
-      // The sheet is laid out at full download size and only scaled for the
-      // preview, so capturing it unscaled gives an exact 800 × 2000 JPG.
-      const image = await domToJpeg(sheet, {
-        width: KEEPSAKE_WIDTH,
-        height: KEEPSAKE_HEIGHT,
-        scale: 1,
-        quality: 0.92,
-        backgroundColor: "#ffffff",
-        style: { transform: "none" },
-      });
-      const link = document.createElement("a");
-      link.href = image;
-      link.download = `little-photo-club-${template}-${new Date().toISOString().slice(0, 10)}.jpg`;
-      link.click();
+      blob ??= await renderKeepsakeJpeg(sheet);
+      await saveImage(blob, filename);
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return; // share closed
+      if (blob && error instanceof DOMException && error.name === "NotAllowedError") {
+        // The image took too long to make, so the phone no longer counts the
+        // tap. It is ready now: a second tap saves it straight away.
+        setPrepared({ template, photos, blob });
+        setTicketError("Your keepsake is ready. Tap Download again to save it.");
+        return;
+      }
       setTicketError(
         error instanceof Error ? error.message : "Your keepsake could not be downloaded.",
       );
