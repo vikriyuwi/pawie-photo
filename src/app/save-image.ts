@@ -1,5 +1,4 @@
 import { domToBlob } from "modern-screenshot";
-import { KEEPSAKE_HEIGHT, KEEPSAKE_WIDTH } from "./keepsake";
 
 // Waits for anything in the sheet still being prepared (the newspaper's
 // black-and-white photos), so the capture never catches it half-done.
@@ -9,16 +8,17 @@ async function whenSheetReady(sheet: HTMLElement) {
   }
 }
 
-// The sheet is laid out at full download size and only scaled for the
-// preview, so capturing it unscaled gives an exact 800 × 2000 JPG.
+// The sheet is laid out at its design size and only scaled for the preview.
+// Capturing it unscaled at its export scale gives 800 × 2000 for the strips
+// and 1600 × 2000 for the 4:5 portraits.
 export async function renderKeepsakeJpeg(sheet: HTMLElement): Promise<Blob> {
   await whenSheetReady(sheet);
   return domToBlob(sheet, {
     type: "image/jpeg",
     quality: 0.92,
-    width: KEEPSAKE_WIDTH,
-    height: KEEPSAKE_HEIGHT,
-    scale: 1,
+    width: sheet.offsetWidth,
+    height: sheet.offsetHeight,
+    scale: Number(sheet.dataset.exportScale ?? 1),
     backgroundColor: "#ffffff",
     style: { transform: "none" },
   });

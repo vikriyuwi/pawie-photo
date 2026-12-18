@@ -1,4 +1,5 @@
-/* Sizes are real pixels of the 800 × 2000 download; the preview scales it down. */
+/* Sizes are CSS pixels of the design size (800 × 2000 strips, 800 × 1000
+   portraits); the preview scales it down and the download scales it up. */
 
 .frame {
   width: min(100%, 340px);
@@ -21,6 +22,13 @@
   transform: rotate(0);
 }
 
+/* 4:5 portraits fit comfortably, so the preview can be wider. */
+.framePortrait {
+  width: min(100%, 420px);
+  width: min(100%, 420px, 56svh);
+  aspect-ratio: 4 / 5;
+}
+
 @media (max-width: 780px) {
   .frame,
   .frame:hover {
@@ -38,6 +46,10 @@
 .sheet {
   width: 800px;
   height: 2000px;
+}
+
+.sheetPortrait {
+  height: 1000px;
 }
 
 .printStage {
@@ -649,6 +661,481 @@
   letter-spacing: 1px;
 }
 
+/* 4 · Postcard (1 photo, 800 × 1000) */
+
+.postcard {
+  padding: 22px;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--purple) 0 30px,
+    #fffefa 30px 44px,
+    var(--lime) 44px 74px,
+    #fffefa 74px 88px
+  );
+}
+
+.pcCard {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 30px 34px 24px;
+  background: #fffefa;
+}
+
+.pcCard .logo img {
+  height: 52px;
+}
+
+.pcLabel {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+.pcFront {
+  display: flex;
+  flex: none;
+  gap: 30px;
+  margin-top: 26px;
+}
+
+.pcPicture {
+  width: 420px;
+  flex: none;
+  padding: 14px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(34, 35, 31, 0.18);
+  transform: rotate(-1.5deg);
+}
+
+.pcPicture .photo {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  flex: none;
+  border-radius: 2px;
+}
+
+.pcSide {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6px 0 10px;
+}
+
+.pcGreeting {
+  display: flex;
+  flex-direction: column;
+}
+
+.pcGreeting span {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 34px;
+  font-style: italic;
+}
+
+.pcGreeting strong {
+  margin-top: 10px;
+  color: var(--purple);
+  font-family: var(--font-display);
+  font-size: 74px;
+  font-weight: 700;
+  letter-spacing: -3px;
+  line-height: 0.88;
+}
+
+.pcStamps {
+  position: relative;
+  height: 210px;
+}
+
+.pcStamp {
+  width: 128px;
+  height: 154px;
+  position: absolute;
+  top: 0;
+  right: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 6px solid #fffefa;
+  outline: 7px dotted #fffefa;
+  outline-offset: -2px;
+  background: var(--lime);
+  box-shadow: 0 4px 12px rgba(34, 35, 31, 0.15);
+  color: var(--ink);
+  transform: rotate(6deg);
+}
+
+.pcStamp span {
+  color: var(--purple);
+  font-size: 68px;
+  line-height: 1;
+}
+
+.pcStamp small {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.pcPostmark {
+  width: 160px;
+  height: 160px;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 4px solid rgba(34, 35, 31, 0.6);
+  border-radius: 50%;
+  color: rgba(34, 35, 31, 0.75);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-align: center;
+  transform: rotate(-12deg);
+}
+
+.pcPostmark span:first-child {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.pcBack {
+  min-height: 0;
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+  gap: 30px;
+}
+
+.pcNote {
+  margin: 0;
+  padding-right: 28px;
+  border-right: 2px solid var(--line);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 23px;
+  font-style: italic;
+  line-height: 1.4;
+}
+
+.pcAddress {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pcAddress span {
+  padding-bottom: 8px;
+  border-bottom: 2px solid #c9c7bc;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+.pcFooter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 2px dashed #d9d7ce;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  letter-spacing: 3px;
+}
+
+.pcFooter .purple {
+  font-size: 24px;
+}
+
+/* 5 · Magazine (1 photo, 800 × 1000): the photo is the whole cover. */
+
+.magazine {
+  position: relative;
+  background: var(--ink);
+  color: #fff;
+}
+
+.mgPhoto {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.mgPhoto .photo {
+  border-radius: 0;
+}
+
+.mgTop {
+  position: relative;
+  padding: 34px 40px 120px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.3) 60%, transparent);
+}
+
+.mgTop .logo img {
+  height: 54px;
+}
+
+.mgIssue {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+.mgMasthead {
+  margin: 18px 0 0;
+  color: var(--lime);
+  font-family: var(--font-display);
+  font-size: 216px;
+  font-weight: 800;
+  letter-spacing: -11px;
+  line-height: 0.8;
+}
+
+.mgTagline {
+  margin: 16px 0 0;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 4px;
+}
+
+.mgSticker {
+  width: 168px;
+  height: 168px;
+  position: absolute;
+  top: 360px;
+  right: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  transform: rotate(12deg);
+}
+
+.mgSticker strong {
+  font-family: var(--font-display);
+  font-size: 52px;
+  line-height: 1;
+}
+
+.mgSticker span {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.mgBottom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 160px 40px 36px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.4) 60%, transparent);
+}
+
+.mgStory {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mgStory > span {
+  color: var(--lime);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+
+.mgStory strong {
+  max-width: 470px;
+  font-family: var(--font-display);
+  font-size: 50px;
+  letter-spacing: -1.5px;
+  line-height: 1;
+}
+
+.mgStory ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-display);
+  font-size: 21px;
+}
+
+.mgStory li::before {
+  margin-right: 10px;
+  color: var(--lime);
+  content: "✳";
+}
+
+.mgBarcodeBox {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.mgBarcodeBox .mvBarcode {
+  width: 150px;
+  height: 54px;
+}
+
+/* 6 · Gallery (1 photo, 800 × 1000) */
+
+.gallery {
+  padding: 36px 48px 36px;
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 40%, #fffdf6, transparent 72%),
+    #ebe7da;
+}
+
+.glHeader {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 4px;
+}
+
+.glHeader .logo img {
+  height: 54px;
+}
+
+.glWall {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+.glFrame {
+  height: 100%;
+  padding: 20px;
+  background: var(--ink);
+  box-shadow:
+    0 26px 50px rgba(34, 35, 31, 0.32),
+    inset 0 0 0 4px #3d3e37;
+}
+
+.glMat {
+  height: 100%;
+  padding: 36px;
+  background: #fffefa;
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+.glMat .photo {
+  height: 100%;
+  aspect-ratio: 4 / 5;
+  flex: none;
+  border-radius: 0;
+}
+
+.glBottom {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.glFooter {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 3px;
+  line-height: 1.8;
+}
+
+.glLabel {
+  width: 380px;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 24px 16px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(34, 35, 31, 0.12);
+}
+
+.glTitle {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 27px;
+  font-style: italic;
+}
+
+.glYear {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+
+.glLabel p {
+  margin: 6px 0 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.glLabelFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 2px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+
+.glLabelFooter .purple {
+  font-size: 20px;
+}
+
 /* Thermal print versions: same layouts, pure black and white. Colour blocks
    become solid black, accents become white, grey text becomes black, and small
    labels grow so they survive shrinking to the printer's 576 dots. */
@@ -842,3 +1329,127 @@
   display: block !important;
 }
 
+
+/* Postcard in print */
+
+.print .postcard {
+  background: repeating-linear-gradient(135deg, #000 0 30px, #fff 30px 60px);
+}
+
+.print .pcGreeting strong,
+.print .pcStamp span {
+  color: #000;
+}
+
+.print .pcLabel,
+.print .pcAddress span,
+.print .pcFooter {
+  color: #000;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.print .pcPicture {
+  box-shadow: none;
+  outline: 3px solid #000;
+}
+
+.print .pcStamp {
+  outline: 4px solid #000;
+  outline-offset: 0;
+  background: #fff;
+  box-shadow: none;
+}
+
+.print .pcStamp small {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.print .pcPostmark {
+  border-color: #000;
+  color: #000;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.print .pcNote {
+  border-right-color: #000;
+}
+
+.print .pcAddress span {
+  border-bottom-color: #000;
+}
+
+.print .pcFooter {
+  border-top-color: #000;
+}
+
+/* Magazine in print: lime turns white, so text stays readable on the photo. */
+
+.print .magazine {
+  background: #000;
+  color: #fff;
+}
+
+/* The printer lightens soft shading into pale dots, so text sits on solid black. */
+.print .mgTop {
+  background: linear-gradient(to bottom, #000 62%, transparent);
+}
+
+.print .mgBottom {
+  background: linear-gradient(to top, #000 58%, transparent);
+}
+
+.print .mgMasthead,
+.print .mgStory > span,
+.print .mgStory li::before {
+  color: #fff;
+}
+
+.print .mgIssue,
+.print .mgTagline,
+.print .mgStory > span {
+  font-size: 19px;
+}
+
+.print .mgSticker {
+  border: 4px solid #000;
+  background: #fff;
+  box-shadow: none;
+  color: #000;
+}
+
+.print .mgBarcodeBox {
+  color: #000;
+  font-size: 15px;
+}
+
+/* Gallery in print */
+
+.print .gallery {
+  background: #fff;
+}
+
+.print .glFrame,
+.print .glMat {
+  box-shadow: none;
+}
+
+.print .glLabel {
+  box-shadow: none;
+  outline: 3px solid #000;
+}
+
+.print .glHeader,
+.print .glYear,
+.print .glFooter,
+.print .glLabelFooter {
+  color: #000;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.print .glLabelFooter {
+  border-top-color: #000;
+}

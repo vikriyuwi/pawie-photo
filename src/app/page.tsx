@@ -1,20 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { domToPng } from "modern-screenshot";
 import {
-  KEEPSAKE_HEIGHT,
-  KEEPSAKE_WIDTH,
   Keepsake,
   PrintKeepsake,
   TEMPLATES,
   type TemplateId,
+  photoCountFor,
 } from "./keepsake";
 import { renderKeepsakeJpeg, saveImage } from "./save-image";
 
-const PHOTO_COUNT = 2;
 const PRINTING_ENABLED = process.env.PRINTING_ENABLED === "true";
 
 export default function Home() {
@@ -36,13 +34,11 @@ export default function Home() {
     blob: Blob;
   } | null>(null);
 
-  // On phones the keepsake sits far below the camera: once both photos are in,
-  // bring it into view so the guest sees their result without hunting for it.
-  useEffect(() => {
-    if (photos.length !== PHOTO_COUNT) return;
-    if (!window.matchMedia("(max-width: 780px)").matches) return;
-    ticketColumnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [photos.length]);
+  // Each style needs one or two photos. A 1-photo style uses the first photo
+  // when two have been taken.
+  const needed = photoCountFor(template);
+  const usedPhotos = useMemo(() => photos.slice(0, needed), [photos, needed]);
+  const hasPhotos = photos.length >= needed;
 
   useEffect(() => {
     return () => {
@@ -91,24 +87,30 @@ export default function Home() {
     context.scale(-1, 1);
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     setPhotos((current) =>
-      current.length < PHOTO_COUNT
-        ? [...current, canvas.toDataURL("image/jpeg", 0.9)]
-        : current,
+      current.length < needed ? [...current, canvas.toDataURL("image/jpeg", 0.9)] : current,
     );
     setCameraError("");
+
+    // On phones the keepsake sits far below the camera: once the last photo is
+    // in, bring it into view so the guest sees their result straight away.
+    if (photos.length + 1 >= needed && window.matchMedia("(max-width: 780px)").matches) {
+      setTimeout(() => {
+        ticketColumnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
+    }
   }
 
   async function printTicket() {
     const sheet = printSheetRef.current;
-    if (photos.length !== PHOTO_COUNT || printing || !sheet) return;
+    if (!hasPhotos || printing || !sheet) return;
     setPrinting(true);
     setTicketError("");
 
     try {
       // PNG, not JPEG: compression ripples around text would print as stray dots.
       const image = await domToPng(sheet, {
-        width: KEEPSAKE_WIDTH,
-        height: KEEPSAKE_HEIGHT,
+        width: sheet.offsetWidth,
+        height: sheet.offsetHeight,
         scale: 1,
         backgroundColor: "#ffffff",
       });
@@ -132,12 +134,12 @@ export default function Home() {
   // style switches don't each start a render.
   useEffect(() => {
     const sheet = keepsakeRef.current;
-    if (photos.length !== PHOTO_COUNT || !sheet) return;
+    if (usedPhotos.length < photoCountFor(template) || !sheet) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       renderKeepsakeJpeg(sheet)
         .then((blob) => {
-          if (!cancelled) setPrepared({ template, photos, blob });
+          if (!cancelled) setPrepared({ template, photos: usedPhotos, blob });
         })
         .catch(() => {});
     }, 300);
@@ -145,15 +147,15 @@ export default function Home() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [template, photos]);
+  }, [template, usedPhotos]);
 
   async function downloadTicket() {
     const sheet = keepsakeRef.current;
-    if (photos.length !== PHOTO_COUNT || !sheet) return;
+    if (!hasPhotos || !sheet) return;
     setTicketError("");
     const filename = `little-photo-club-${template}-${new Date().toISOString().slice(0, 10)}.jpg`;
     const ready =
-      prepared?.template === template && prepared.photos === photos ? prepared.blob : null;
+      prepared?.template === template && prepared.photos === usedPhotos ? prepared.blob : null;
 
     let blob = ready;
     try {
@@ -164,7 +166,7 @@ export default function Home() {
       if (blob && error instanceof DOMException && error.name === "NotAllowedError") {
         // The image took too long to make, so the phone no longer counts the
         // tap. It is ready now: a second tap saves it straight away.
-        setPrepared({ template, photos, blob });
+        setPrepared({ template, photos: usedPhotos, blob });
         setTicketError("Your keepsake is ready. Tap Download again to save it.");
         return;
       }
@@ -175,7 +177,6 @@ export default function Home() {
   }
 
   const templateLabel = TEMPLATES.find((option) => option.id === template)?.label ?? "keepsake";
-  const hasPhotos = photos.length === PHOTO_COUNT;
   const canPrint = hasPhotos && !printing;
 
   return (
@@ -194,7 +195,7 @@ export default function Home() {
         <p className="eyebrow">YOUR VERY OWN PHOTO STOP</p>
         <h1>Make a little<br />memory.</h1>
         <p className="intro-copy">
-          Two snapshots, one boarding pass, and a tiny keepsake to take with you.
+          A snapshot or two, a style you love, and a tiny keepsake to take with you.
         </p>
       </section>
 
@@ -204,7 +205,9 @@ export default function Home() {
             <span className="step-number">01</span>
             <div>
               <h2>Step into the frame</h2>
-              <p>Take two photos to fill your pass.</p>
+              <p>
+                {needed === 1 ? "Take one photo for your keepsake." : "Take two photos for your keepsake."}
+              </p>
             </div>
           </div>
 
@@ -227,20 +230,25 @@ export default function Home() {
             ) : (
               <button
                 className="button button-dark"
-                disabled={photos.length === PHOTO_COUNT}
+                disabled={hasPhotos}
                 onClick={capturePhoto}
                 type="button"
               >
                 <span aria-hidden="true">◎</span>
-                {photos.length === PHOTO_COUNT ? "All photos captured" : "Take a photo"}
+                {hasPhotos ? (needed === 1 ? "Photo captured" : "All photos captured") : "Take a photo"}
               </button>
             )}
-            <span className="photo-count">{photos.length} / {PHOTO_COUNT} photos</span>
+            <span className="photo-count">
+              {Math.min(photos.length, needed)} / {needed} {needed === 1 ? "photo" : "photos"}
+            </span>
           </div>
           {cameraError && <p className="message error-message">{cameraError}</p>}
 
-          <div className="photo-progress" aria-label={`${photos.length} of 2 photos captured`}>
-            {Array.from({ length: PHOTO_COUNT }, (_, index) => (
+          <div
+            className="photo-progress"
+            aria-label={`${Math.min(photos.length, needed)} of ${needed} photos captured`}
+          >
+            {Array.from({ length: needed }, (_, index) => (
               <span className={index < photos.length ? "complete" : ""} key={index}>
                 {photos[index] ?                 <Image
                   src={photos[index]}
@@ -251,7 +259,13 @@ export default function Home() {
                 /> : index + 1}
               </span>
             ))}
-            <p>{photos.length === 2 ? "Lovely. Your pass is ready." : "One pose, then one more."}</p>
+            <p>
+              {hasPhotos
+                ? "Lovely. Your keepsake is ready."
+                : needed === 1
+                  ? "One pose is all it takes."
+                  : "One pose, then one more."}
+            </p>
           </div>
           {photos.length > 0 && (
             <button className="retake-button" onClick={() => setPhotos([])} type="button">
@@ -284,14 +298,15 @@ export default function Home() {
                 type="button"
               >
                 {option.label}
+                <small>{option.photoCount === 1 ? "1 photo" : "2 photos"}</small>
               </button>
             ))}
           </div>
 
-          <Keepsake template={template} photos={photos} sheetRef={keepsakeRef} />
+          <Keepsake template={template} photos={usedPhotos} sheetRef={keepsakeRef} />
           {PRINTING_ENABLED && (
             <>
-              <PrintKeepsake template={template} photos={photos} sheetRef={printSheetRef} />
+              <PrintKeepsake template={template} photos={usedPhotos} sheetRef={printSheetRef} />
               <button
                 className="button button-print"
                 disabled={!canPrint}
@@ -315,9 +330,8 @@ export default function Home() {
           {ticketError && <p className="message error-message">{ticketError}</p>}
           {!hasPhotos && !ticketError && (
             <p className="print-hint">
-              {PRINTING_ENABLED
-                ? "Capture both photos to print or download."
-                : "Capture both photos to download."}
+              {needed === 1 ? "Take a photo" : "Take both photos"} to{" "}
+              {PRINTING_ENABLED ? "print or download." : "download."}
             </p>
           )}
         </div>

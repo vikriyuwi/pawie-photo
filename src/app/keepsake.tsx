@@ -6,18 +6,30 @@ import styles from "./keepsake.module.css";
 import pawieMaroon from "./public/img/Pawie_maroon.svg";
 import pawieWhite from "./public/img/Pawie_white.svg";
 
-// Every keepsake is designed at its exact download size and scaled down to fit
-// the preview, so the downloaded JPG matches the preview pixel for pixel.
+// Every keepsake is laid out at a fixed size in CSS pixels and scaled down to
+// fit the preview, so the download matches the preview exactly.
+// - 2-photo strips: 800 × 2000, saved at 1× (800 × 2000 px).
+// - 1-photo portraits: 800 × 1000 (4:5), saved at 2× (1600 × 2000 px).
 export const KEEPSAKE_WIDTH = 800;
-export const KEEPSAKE_HEIGHT = 2000;
 
 export const TEMPLATES = [
-  { id: "boarding", label: "Boarding pass" },
-  { id: "movie", label: "Movie ticket" },
-  { id: "newspaper", label: "Newspaper" },
+  { id: "boarding", label: "Boarding pass", photoCount: 2, portrait: false },
+  { id: "movie", label: "Movie ticket", photoCount: 2, portrait: false },
+  { id: "newspaper", label: "Newspaper", photoCount: 2, portrait: false },
+  { id: "postcard", label: "Postcard", photoCount: 1, portrait: true },
+  { id: "magazine", label: "Magazine", photoCount: 1, portrait: true },
+  { id: "gallery", label: "Gallery", photoCount: 1, portrait: true },
 ] as const;
 
+function isPortrait(template: TemplateId): boolean {
+  return TEMPLATES.find((option) => option.id === template)?.portrait ?? false;
+}
+
 export type TemplateId = (typeof TEMPLATES)[number]["id"];
+
+export function photoCountFor(template: TemplateId): number {
+  return TEMPLATES.find((option) => option.id === template)?.photoCount ?? 2;
+}
 
 type KeepsakeProps = {
   template: TemplateId;
@@ -119,7 +131,6 @@ const readToday = () =>
     .toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
     .toUpperCase();
 
-// Read only in the browser: the date must be the visitor's, not the build's.
 // The Pawie logo only ever appears in maroon or white. On light backgrounds it
 // is maroon; the thermal printer cannot print maroon, so the print version
 // swaps in the white logo on a black badge (see .logoBadge in the CSS). On dark
@@ -140,6 +151,7 @@ function PawieLogo({ onDark = false }: { onDark?: boolean }) {
   );
 }
 
+// Read only in the browser: the date must be the visitor's, not the build's.
 function Today() {
   const today = useSyncExternalStore(subscribeToNothing, readToday, () => "");
   return <span>{today}</span>;
@@ -317,12 +329,154 @@ function Newspaper({ photos }: { photos: string[] }) {
   );
 }
 
-function Sheet({ template, photos, sheetRef, print = false }: SheetProps) {
+function Postcard({ photos }: { photos: string[] }) {
   return (
-    <div className={`${styles.sheet}${print ? ` ${styles.print}` : ""}`} ref={sheetRef}>
+    <div className={`${styles.sheetInner} ${styles.postcard}`}>
+      <div className={styles.pcCard}>
+        <div className={styles.topRow}>
+          <PawieLogo />
+          <span className={styles.pcLabel}>POST CARD · CARTE POSTALE</span>
+        </div>
+
+        <div className={styles.pcFront}>
+          <div className={styles.pcPicture}>
+            <Photo src={photos[0]} index={0} />
+          </div>
+          <div className={styles.pcSide}>
+            <div className={styles.pcGreeting}>
+              <span>Greetings from</span>
+              <strong>
+                HAPPY
+                <br />
+                PLACE
+              </strong>
+            </div>
+            <div className={styles.pcStamps} aria-hidden="true">
+              <div className={styles.pcStamp}>
+                <span>✳</span>
+                <small>LPC · 2026</small>
+              </div>
+              <div className={styles.pcPostmark}>
+                <span>HAPPY PLACE</span>
+                <Today />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.pcBack}>
+          <p className={styles.pcNote}>
+            Wish you were here! Today we took a tiny trip and brought back this little
+            memory.
+          </p>
+          <div className={styles.pcAddress}>
+            <span>TO: SOMEONE SPECIAL</span>
+            <span>RIGHT HERE</span>
+            <span>HAPPY PLACE</span>
+          </div>
+        </div>
+
+        <div className={styles.pcFooter}>
+          <span>LITTLE PHOTO CLUB</span>
+          <span className={styles.purple}>✳</span>
+          <span>PAR AVION</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Magazine({ photos }: { photos: string[] }) {
+  return (
+    <div className={`${styles.sheetInner} ${styles.magazine}`}>
+      <div className={styles.mgPhoto}>
+        <Photo src={photos[0]} index={0} />
+      </div>
+
+      <div className={styles.mgTop}>
+        <div className={styles.topRow}>
+          <PawieLogo onDark />
+          <span className={styles.mgIssue}>
+            ISSUE 01 · <Today />
+          </span>
+        </div>
+        <h2 className={styles.mgMasthead}>SMILE</h2>
+        <p className={styles.mgTagline}>THE LITTLE PHOTO CLUB MAGAZINE</p>
+      </div>
+
+      <div className={styles.mgSticker} aria-hidden="true">
+        <strong>100%</strong>
+        <span>REAL SMILES</span>
+      </div>
+
+      <div className={styles.mgBottom}>
+        <div className={styles.mgStory}>
+          <span>COVER STORY</span>
+          <strong>The face of a very good day</strong>
+          <ul>
+            <li>Inside today&rsquo;s big smile</li>
+            <li>The pose of the season</li>
+            <li>A tiny trip worth remembering</li>
+          </ul>
+        </div>
+        <div className={styles.mgBarcodeBox}>
+          <div className={styles.mvBarcode} aria-hidden="true" />
+          <span>PRICE: ONE HUG</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Gallery({ photos }: { photos: string[] }) {
+  return (
+    <div className={`${styles.sheetInner} ${styles.gallery}`}>
+      <div className={styles.glHeader}>
+        <PawieLogo />
+        <span>THE LITTLE GALLERY · NOW ON VIEW</span>
+      </div>
+
+      <div className={styles.glWall}>
+        <div className={styles.glFrame}>
+          <div className={styles.glMat}>
+            <Photo src={photos[0]} index={0} />
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.glBottom}>
+        <p className={styles.glFooter}>
+          PLEASE DO NOT TOUCH
+          <br />
+          BUT DO SMILE
+        </p>
+        <div className={styles.glLabel}>
+          <strong className={styles.glTitle}>Untitled (Big Smiles)</strong>
+          <span className={styles.glYear}>2026 · LITTLE PHOTO CLUB</span>
+          <p>Light, joy and two seconds of courage on paper.</p>
+          <div className={styles.glLabelFooter}>
+            <span>LPC.2026.001</span>
+            <span className={styles.purple}>✳</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Sheet({ template, photos, sheetRef, print = false }: SheetProps) {
+  const portrait = isPortrait(template);
+  const className = [styles.sheet, portrait && styles.sheetPortrait, print && styles.print]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div className={className} ref={sheetRef} data-export-scale={portrait ? 2 : 1}>
       {template === "boarding" && <BoardingPass photos={photos} />}
       {template === "movie" && <MovieTicket photos={photos} />}
       {template === "newspaper" && <Newspaper photos={photos} />}
+      {template === "postcard" && <Postcard photos={photos} />}
+      {template === "magazine" && <Magazine photos={photos} />}
+      {template === "gallery" && <Gallery photos={photos} />}
     </div>
   );
 }
@@ -353,7 +507,12 @@ export function Keepsake({ template, photos, sheetRef }: KeepsakeProps) {
   const label = TEMPLATES.find((option) => option.id === template)?.label ?? "Keepsake";
 
   return (
-    <div className={styles.frame} ref={frameRef} role="img" aria-label={`${label} preview`}>
+    <div
+      className={`${styles.frame}${isPortrait(template) ? ` ${styles.framePortrait}` : ""}`}
+      ref={frameRef}
+      role="img"
+      aria-label={`${label} preview`}
+    >
       <div className={styles.scaler} style={{ transform: `scale(${scale})` }}>
         <Sheet template={template} photos={photos} sheetRef={sheetRef} />
       </div>
