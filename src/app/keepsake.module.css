@@ -2,6 +2,8 @@
 
 .frame {
   width: min(100%, 340px);
+  /* Keep the tall preview within a phone screen. */
+  width: min(100%, 340px, 36svh);
   aspect-ratio: 2 / 5;
   position: relative;
   margin: 0 auto;

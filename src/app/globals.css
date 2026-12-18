@@ -504,8 +504,32 @@ a:focus-visible {
     letter-spacing: -3.5px;
   }
 
+  /* Match the shape of the photo slots, so what the guest sees is what prints. */
   .camera-view {
-    height: min(340px, 78vw);
+    height: auto;
+    aspect-ratio: 5 / 4;
+  }
+
+  .ticket-column {
+    scroll-margin-top: 16px;
+  }
+
+  .template-option {
+    min-height: 44px;
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  .button-print,
+  .button-download {
+    min-height: 52px;
+    font-size: 14px;
+  }
+
+  .retake-button {
+    min-height: 44px;
+    margin: 4px 0 0;
+    font-size: 13px;
   }
 }
 
@@ -519,7 +543,6 @@ a:focus-visible {
   }
 
   .topbar-note {
-    font-size: 8px;
     letter-spacing: 0.6px;
   }
 
@@ -527,21 +550,64 @@ a:focus-visible {
     font-size: 52px;
   }
 
-  .camera-view {
-    height: 270px;
+  .topbar-note {
+    font-size: 9px;
+  }
+
+  .intro {
+    padding: 32px 0 28px;
+  }
+
+  .intro-copy {
+    font-size: 14px;
+  }
+
+  .section-heading h2 {
+    font-size: 18px;
+  }
+
+  .section-heading p,
+  .photo-progress p,
+  .print-hint,
+  .message {
+    font-size: 13px;
   }
 
   .camera-actions {
-    gap: 10px;
+    gap: 12px;
   }
 
   .button-dark {
-    min-width: 146px;
+    min-width: 0;
+    min-height: 52px;
+    flex: 1;
+    font-size: 14px;
+  }
+
+  .photo-count {
+    font-size: 10px;
+  }
+
+  .photo-progress > span {
+    width: 44px;
+    height: 44px;
+  }
+
+  .template-picker {
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .template-option {
+    padding: 0 4px;
+    letter-spacing: 0.4px;
   }
 
   .page-footer {
-    gap: 15px;
-    font-size: 7px;
-    letter-spacing: 0.5px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 9px;
+    letter-spacing: 0.6px;
   }
 }

@@ -19,6 +19,7 @@ export default function Home() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const keepsakeRef = useRef<HTMLDivElement>(null);
   const printSheetRef = useRef<HTMLDivElement>(null);
+  const ticketColumnRef = useRef<HTMLDivElement>(null);
   const [template, setTemplate] = useState<TemplateId>("boarding");
   const streamRef = useRef<MediaStream | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
@@ -26,6 +27,14 @@ export default function Home() {
   const [ticketError, setTicketError] = useState("");
   const [cameraReady, setCameraReady] = useState(false);
   const [printing, setPrinting] = useState(false);
+
+  // On phones the keepsake sits far below the camera: once both photos are in,
+  // bring it into view so the guest sees their result without hunting for it.
+  useEffect(() => {
+    if (photos.length !== PHOTO_COUNT) return;
+    if (!window.matchMedia("(max-width: 780px)").matches) return;
+    ticketColumnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [photos.length]);
 
   useEffect(() => {
     return () => {
@@ -224,7 +233,7 @@ export default function Home() {
           )}
         </div>
 
-        <div className="ticket-column">
+        <div className="ticket-column" ref={ticketColumnRef}>
           <div className="section-heading ticket-heading">
             <span className="step-number">02</span>
             <div>
