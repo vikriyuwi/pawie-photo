@@ -1,0 +1,842 @@
+/* Sizes are real pixels of the 800 × 2000 download; the preview scales it down. */
+
+.frame {
+  width: min(100%, 340px);
+  aspect-ratio: 2 / 5;
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px rgba(34, 35, 31, 0.09),
+    0 19px 55px rgba(58, 51, 35, 0.1),
+    0 2px 6px rgba(58, 51, 35, 0.04);
+  transform: rotate(1deg);
+  transition: transform 200ms ease;
+}
+
+.frame:hover {
+  transform: rotate(0);
+}
+
+@media (max-width: 780px) {
+  .frame,
+  .frame:hover {
+    transform: none;
+  }
+}
+
+.scaler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
+.sheet {
+  width: 800px;
+  height: 2000px;
+}
+
+.printStage {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  pointer-events: none;
+}
+
+.sheetInner {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.lime {
+  color: var(--lime);
+}
+
+.purple {
+  color: var(--purple);
+}
+
+/* Shared photo frame: fills whatever space its template gives it. */
+
+.photo {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.photo > img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.placeholder {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 2px solid #ece9df;
+  border-radius: inherit;
+  background:
+    linear-gradient(160deg, transparent 56%, #e8e1f4 56%),
+    linear-gradient(25deg, #f1efdf 47%, #f7f4e8 47%);
+  color: #807c70;
+  font-family: var(--font-mono);
+  font-size: 22px;
+  letter-spacing: 3px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.placeholderSun {
+  width: 64px;
+  height: 64px;
+  position: absolute;
+  top: 60px;
+  right: 64px;
+  border-radius: 50%;
+  background: rgba(211, 239, 106, 0.8);
+}
+
+.perforation {
+  height: 0;
+  position: relative;
+  flex: none;
+  border-top: 3px dashed #d9d7ce;
+}
+
+.perforation span {
+  width: 44px;
+  height: 44px;
+  position: absolute;
+  top: -23px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.perforation span:first-child {
+  left: -22px;
+}
+
+.perforation span:last-child {
+  right: -22px;
+}
+
+/* Pawie logo: maroon on light backgrounds (white on a black badge in print),
+   white on dark backgrounds. */
+
+.logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.logo img {
+  width: auto;
+  height: 64px;
+  display: block;
+}
+
+.topRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.logoWhite {
+  display: none !important;
+}
+
+/* 1 · Boarding pass */
+
+.boarding {
+  background: #fffefa;
+}
+
+.bpTop {
+  position: relative;
+  flex: none;
+  padding: 56px 60px 52px;
+  background: var(--purple);
+  color: #fff;
+}
+
+.bpBrand,
+.bpClass,
+.bpRoute div > span,
+.bpFrame figcaption,
+.bpDetails div > span,
+.bpFooter {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+.bpBrand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 36px;
+  font-size: 20px;
+  letter-spacing: 3px;
+}
+
+.bpBrand .lime {
+  font-size: 30px;
+}
+
+.bpClass {
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 18px;
+  letter-spacing: 2px;
+}
+
+.bpTop h2 {
+  margin: 28px 0 12px;
+  font-family: var(--font-display);
+  font-size: 80px;
+  font-weight: 700;
+  letter-spacing: -3px;
+  line-height: 0.94;
+}
+
+.bpTop > p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 26px;
+}
+
+.bpRoute {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  margin-top: 44px;
+}
+
+.bpRoute div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bpRoute div > span {
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+
+.bpRoute strong {
+  font-family: var(--font-display);
+  font-size: 32px;
+}
+
+.bpArrow {
+  padding-top: 20px;
+  color: var(--lime);
+  font-size: 44px;
+}
+
+.bpStamp {
+  width: 150px;
+  height: 150px;
+  position: absolute;
+  top: 392px;
+  right: 60px;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(211, 239, 106, 0.7);
+  border-radius: 50%;
+  color: var(--lime);
+  font-size: 76px;
+  transform: rotate(14deg);
+}
+
+.bpPhotos {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 28px;
+  padding: 44px 48px 36px;
+}
+
+.bpFrame {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+}
+
+.bpFrame figcaption {
+  padding-top: 14px;
+  color: #86847b;
+  font-size: 17px;
+  letter-spacing: 2px;
+}
+
+.bpDetails {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  padding: 40px 60px 36px;
+}
+
+.bpDetails div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bpDetails div > span {
+  color: #99978c;
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+
+.bpDetails strong {
+  font-family: var(--font-display);
+  font-size: 36px;
+}
+
+.bpFooter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 30px 60px 34px;
+  border-top: 2px solid #eeece4;
+  color: #8c8a80;
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+
+.bpFooter .purple {
+  font-size: 34px;
+}
+
+/* 2 · Movie ticket */
+
+.movie {
+  background: var(--ink);
+}
+
+.mvTop {
+  flex: none;
+  padding: 56px 56px 48px;
+  background: var(--lime);
+  color: var(--ink);
+}
+
+.mvRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.mvAdmit {
+  padding: 8px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.mvPresents {
+  margin-top: 32px;
+}
+
+.mvTop h2 {
+  margin: 24px 0 36px;
+  font-family: var(--font-display);
+  font-size: 128px;
+  font-weight: 700;
+  letter-spacing: -5px;
+  line-height: 0.88;
+}
+
+.mvRating {
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--purple);
+  color: #fff;
+}
+
+/* The film strip: sprocket holes run down both edges. */
+.mvReel {
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 36px;
+  padding: 48px 84px 40px;
+}
+
+.mvReel::before,
+.mvReel::after {
+  width: 26px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 18px,
+    rgba(247, 245, 239, 0.9) 18px 52px,
+    transparent 52px 70px
+  );
+  content: "";
+}
+
+.mvReel::before {
+  left: 30px;
+}
+
+.mvReel::after {
+  right: 30px;
+}
+
+.mvFrame {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+}
+
+.mvFrame .photo {
+  border-radius: 4px;
+}
+
+.mvFrame figcaption {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 14px;
+  color: var(--lime);
+  font-family: var(--font-mono);
+  font-size: 17px;
+  letter-spacing: 2px;
+}
+
+.mvPerforation {
+  border-top-color: #b9b7ad;
+  background: #fffefa;
+}
+
+.mvPerforation span {
+  background: var(--ink);
+}
+
+.mvStub {
+  flex: none;
+  padding: 44px 56px 44px;
+  background: #fffefa;
+}
+
+.mvDetails {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.mvDetails div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mvDetails span {
+  color: #99978c;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+
+.mvDetails strong {
+  font-family: var(--font-display);
+  font-size: 36px;
+}
+
+.mvStubBottom {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 36px;
+}
+
+.mvBarcode {
+  width: 150px;
+  height: 64px;
+  flex: none;
+  background: repeating-linear-gradient(
+    to right,
+    var(--ink) 0 4px,
+    transparent 4px 7px,
+    var(--ink) 7px 9px,
+    transparent 9px 14px,
+    var(--ink) 14px 20px,
+    transparent 20px 23px
+  );
+}
+
+.mvStubText {
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #8c8a80;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+
+/* 3 · Newspaper */
+
+.newspaper {
+  padding: 48px 52px 52px;
+  background: #f4f1e8;
+}
+
+.npLogo {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  margin-bottom: 24px;
+}
+
+.npMeta {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 1.5px;
+}
+
+.npMasthead {
+  margin: 22px 0 18px;
+  flex: none;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 56px;
+  font-weight: 700;
+  letter-spacing: -1.5px;
+  white-space: nowrap;
+  line-height: 1;
+  text-align: center;
+}
+
+.npRule {
+  height: 10px;
+  flex: none;
+  border-top: 4px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+}
+
+.npKicker {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 30px;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 4px;
+}
+
+.npKicker mark {
+  padding: 4px 12px;
+  background: var(--lime);
+  color: var(--ink);
+}
+
+.npKicker .purple {
+  font-size: 30px;
+}
+
+.npHeadline {
+  margin: 22px 0 16px;
+  flex: none;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 70px;
+  font-weight: 700;
+  letter-spacing: -1.5px;
+  line-height: 1.02;
+  text-align: center;
+}
+
+.npDeck {
+  margin: 0 40px 32px;
+  flex: none;
+  color: #4a4a43;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 26px;
+  font-style: italic;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.npPhotos {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.npFigure {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+}
+
+.npFigure .photo {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+.npFigure figcaption {
+  padding-top: 12px;
+  color: #4a4a43;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  font-style: italic;
+}
+
+.npColumns {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px;
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 2px solid var(--ink);
+}
+
+.npColumns p {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  line-height: 1.45;
+  text-align: justify;
+}
+
+.npColumns strong {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+/* Thermal print versions: same layouts, pure black and white. Colour blocks
+   become solid black, accents become white, grey text becomes black, and small
+   labels grow so they survive shrinking to the printer's 576 dots. */
+
+/* The site's ink is a very dark grey, which the printer would dither. */
+.print {
+  --ink: #000;
+  --paper: #fff;
+}
+
+.print .sheetInner,
+.print .boarding,
+.print .newspaper,
+.print .mvStub,
+.print .mvPerforation {
+  background: #fff;
+  color: #000;
+}
+
+.print .lime,
+.print .purple {
+  color: #000;
+}
+
+.print .perforation {
+  border-top-color: #000;
+}
+
+.print .perforation span {
+  background: #fff;
+  box-shadow: inset 0 0 0 3px #000;
+}
+
+/* Boarding pass */
+
+.print .bpTop {
+  background: #000;
+}
+
+.print .bpTop .lime,
+.print .bpClass,
+.print .bpTop > p,
+.print .bpRoute div > span,
+.print .bpArrow,
+.print .bpStamp {
+  color: #fff;
+}
+
+.print .bpStamp {
+  border-color: #fff;
+}
+
+.print .bpBrand,
+.print .bpClass,
+.print .bpRoute div > span,
+.print .bpFrame figcaption,
+.print .bpDetails div > span {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.print .bpFooter {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.print .bpFrame figcaption,
+.print .bpDetails div > span,
+.print .bpFooter {
+  color: #000;
+}
+
+.print .bpFooter {
+  border-top-color: #000;
+}
+
+/* Movie ticket */
+
+.print .movie {
+  background: #000;
+}
+
+.print .mvTop {
+  background: #fff;
+  border-bottom: 6px solid #000;
+}
+
+.print .mvRating {
+  background: #000;
+}
+
+.print .mvReel::before,
+.print .mvReel::after {
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 18px,
+    #fff 18px 52px,
+    transparent 52px 70px
+  );
+}
+
+.print .mvFrame figcaption {
+  color: #fff;
+}
+
+.print .mvPerforation span {
+  background: #000;
+  box-shadow: none;
+}
+
+.print .mvRow {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.print .mvFrame figcaption,
+.print .mvDetails span,
+.print .mvStubText {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.print .mvDetails span,
+.print .mvStubText {
+  color: #000;
+}
+
+.print .mvStubText {
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+
+.print .mvBarcode {
+  background: repeating-linear-gradient(
+    to right,
+    #000 0 4px,
+    transparent 4px 7px,
+    #000 7px 9px,
+    transparent 9px 14px,
+    #000 14px 20px,
+    transparent 20px 23px
+  );
+}
+
+/* Newspaper */
+
+.print .npKicker mark {
+  background: #000;
+  color: #fff;
+}
+
+.print .npDeck,
+.print .npFigure figcaption {
+  color: #000;
+}
+
+.print .npMeta {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.print .npKicker {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.print .npFigure figcaption {
+  font-size: 24px;
+}
+
+.print .npColumns p {
+  font-size: 22px;
+  text-align: left;
+}
+
+/* Pawie logo in print */
+
+.print .logoBadge {
+  padding: 12px 18px;
+  border-radius: 8px;
+  background: #000;
+}
+
+.print .logoMaroon {
+  display: none !important;
+}
+
+.print .logoWhite {
+  display: block !important;
+}
+

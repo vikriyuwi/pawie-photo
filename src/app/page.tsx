@@ -1,69 +1,285 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import styles from "./page.module.css";
+import Link from "next/link";
+import { domToJpeg, domToPng } from "modern-screenshot";
+import {
+  KEEPSAKE_HEIGHT,
+  KEEPSAKE_WIDTH,
+  Keepsake,
+  PrintKeepsake,
+  TEMPLATES,
+  type TemplateId,
+} from "./keepsake";
+
+const PHOTO_COUNT = 2;
 
 export default function Home() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const keepsakeRef = useRef<HTMLDivElement>(null);
+  const printSheetRef = useRef<HTMLDivElement>(null);
+  const [template, setTemplate] = useState<TemplateId>("boarding");
+  const streamRef = useRef<MediaStream | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [cameraError, setCameraError] = useState("");
+  const [ticketError, setTicketError] = useState("");
+  const [cameraReady, setCameraReady] = useState(false);
+  const [printing, setPrinting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
+  async function startCamera() {
+    setCameraError("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError("This browser does not support camera access.");
+      return;
+    }
+
+    try {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: "user" },
+      });
+      streamRef.current = stream;
+      if (videoRef.current) videoRef.current.srcObject = stream;
+      setCameraReady(true);
+    } catch {
+      setCameraError("Camera access is off. Allow camera permission and try again.");
+    }
+  }
+
+  function capturePhoto() {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2) {
+      setCameraError("Wait for the camera preview to appear, then try again.");
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      setCameraError("Your browser could not capture the photo.");
+      return;
+    }
+
+    context.translate(canvas.width, 0);
+    context.scale(-1, 1);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    setPhotos((current) =>
+      current.length < PHOTO_COUNT
+        ? [...current, canvas.toDataURL("image/jpeg", 0.9)]
+        : current,
+    );
+    setCameraError("");
+  }
+
+  async function printTicket() {
+    const sheet = printSheetRef.current;
+    if (photos.length !== PHOTO_COUNT || printing || !sheet) return;
+    setPrinting(true);
+    setTicketError("");
+
+    try {
+      // PNG, not JPEG: compression ripples around text would print as stray dots.
+      const image = await domToPng(sheet, {
+        width: KEEPSAKE_WIDTH,
+        height: KEEPSAKE_HEIGHT,
+        scale: 1,
+        backgroundColor: "#ffffff",
+      });
+      const response = await fetch("/api/print", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image }),
+      });
+      const result = (await response.json()) as { error?: string; message?: string };
+      if (!response.ok) throw new Error(result.error ?? "The receipt could not be printed.");
+    } catch (error) {
+      setTicketError(
+        error instanceof Error ? error.message : "The receipt could not be printed.",
+      );
+    } finally {
+      setPrinting(false);
+    }
+  }
+
+  async function downloadTicket() {
+    const sheet = keepsakeRef.current;
+    if (photos.length !== PHOTO_COUNT || !sheet) return;
+    setTicketError("");
+
+    try {
+      // The sheet is laid out at full download size and only scaled for the
+      // preview, so capturing it unscaled gives an exact 800 × 2000 JPG.
+      const image = await domToJpeg(sheet, {
+        width: KEEPSAKE_WIDTH,
+        height: KEEPSAKE_HEIGHT,
+        scale: 1,
+        quality: 0.92,
+        backgroundColor: "#ffffff",
+        style: { transform: "none" },
+      });
+      const link = document.createElement("a");
+      link.href = image;
+      link.download = `little-photo-club-${template}-${new Date().toISOString().slice(0, 10)}.jpg`;
+      link.click();
+    } catch (error) {
+      setTicketError(
+        error instanceof Error ? error.message : "Your keepsake could not be downloaded.",
+      );
+    }
+  }
+
+  const templateLabel = TEMPLATES.find((option) => option.id === template)?.label ?? "keepsake";
+  const hasPhotos = photos.length === PHOTO_COUNT;
+  const canPrint = hasPhotos && !printing;
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="booth">
+      <header className="topbar">
+        <Link className="brand" href="/" aria-label="Little Photo Club home">
+          <span className="brand-mark" aria-hidden="true">
+            <span />
+          </span>
+          <span>little photo club</span>
+        </Link>
+        <span className="topbar-note">A memory, made to go</span>
+      </header>
+
+      <section className="intro">
+        <p className="eyebrow">YOUR VERY OWN PHOTO STOP</p>
+        <h1>Make a little<br />memory.</h1>
+        <p className="intro-copy">
+          Two snapshots, one boarding pass, and a tiny keepsake to take with you.
+        </p>
+      </section>
+
+      <section className="studio" aria-label="Photo booth">
+        <div className="capture-panel">
+          <div className="section-heading">
+            <span className="step-number">01</span>
+            <div>
+              <h2>Step into the frame</h2>
+              <p>Take two photos to fill your pass.</p>
+            </div>
+          </div>
+
+          <div className={`camera-view${cameraReady ? " is-live" : ""}`}>
+            <video ref={videoRef} autoPlay muted playsInline />
+            {!cameraReady && (
+              <div className="camera-empty">
+                <span className="camera-icon" aria-hidden="true">✳</span>
+                <span>Your camera will appear here</span>
+              </div>
+            )}
+            {cameraReady && <span className="live-indicator">LIVE</span>}
+          </div>
+
+          <div className="camera-actions">
+            {!cameraReady ? (
+              <button className="button button-dark" onClick={startCamera} type="button">
+                Turn on camera
+              </button>
+            ) : (
+              <button
+                className="button button-dark"
+                disabled={photos.length === PHOTO_COUNT}
+                onClick={capturePhoto}
+                type="button"
+              >
+                <span aria-hidden="true">◎</span>
+                {photos.length === PHOTO_COUNT ? "All photos captured" : "Take a photo"}
+              </button>
+            )}
+            <span className="photo-count">{photos.length} / {PHOTO_COUNT} photos</span>
+          </div>
+          {cameraError && <p className="message error-message">{cameraError}</p>}
+
+          <div className="photo-progress" aria-label={`${photos.length} of 2 photos captured`}>
+            {Array.from({ length: PHOTO_COUNT }, (_, index) => (
+              <span className={index < photos.length ? "complete" : ""} key={index}>
+                {photos[index] ?                 <Image
+                  src={photos[index]}
+                  alt={`Captured photo ${index + 1}`}
+                  width={400}
+                  height={400}
+                  unoptimized
+                /> : index + 1}
+              </span>
+            ))}
+            <p>{photos.length === 2 ? "Lovely. Your pass is ready." : "One pose, then one more."}</p>
+          </div>
+          {photos.length > 0 && (
+            <button className="retake-button" onClick={() => setPhotos([])} type="button">
+              Start over
+            </button>
+          )}
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <div className="ticket-column">
+          <div className="section-heading ticket-heading">
+            <span className="step-number">02</span>
+            <div>
+              <h2>Your keepsake</h2>
+              <p>Pick a style, then print or download it.</p>
+            </div>
+          </div>
+
+          <div className="template-picker" role="radiogroup" aria-label="Keepsake style">
+            {TEMPLATES.map((option) => (
+              <button
+                aria-checked={template === option.id}
+                className={`template-option${template === option.id ? " is-active" : ""}`}
+                key={option.id}
+                onClick={() => setTemplate(option.id)}
+                role="radio"
+                type="button"
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          <Keepsake template={template} photos={photos} sheetRef={keepsakeRef} />
+          <PrintKeepsake template={template} photos={photos} sheetRef={printSheetRef} />
+
+          <button
+            className="button button-print"
+            disabled={!canPrint}
+            onClick={printTicket}
+            type="button"
           >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <span aria-hidden="true">{printing ? "…" : "↗"}</span>
+            {printing ? "Printing…" : `Print my ${templateLabel.toLowerCase()}`}
+          </button>
+          <button
+            className="button button-download"
+            disabled={!hasPhotos}
+            onClick={downloadTicket}
+            type="button"
           >
-            Documentation
-          </a>
+            <span aria-hidden="true">↓</span>
+            Download as JPG
+          </button>
+          {ticketError && <p className="message error-message">{ticketError}</p>}
+          {!canPrint && !ticketError && (
+            <p className="print-hint">Capture both photos to print or download.</p>
+          )}
         </div>
-      </main>
-    </div>
+      </section>
+
+      <footer className="page-footer">
+        <span>TAKE A DEEP BREATH. YOU LOOK GREAT.</span>
+        <span>MADE WITH A LITTLE MAGIC <b>✳</b></span>
+      </footer>
+    </main>
   );
 }

@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Little Photo Club
 
-## Getting Started
+A tiny Next.js photo booth: capture two photos, preview them in a boarding-pass frame, and send the receipt directly to a network thermal printer.
 
-First, run the development server:
+## Run locally
+
+```bash
+npm install
+cp .env.example .env.local
+```
+
+Set `PRINTER_IP` in `.env.local` to the printer's IP address, then start the app:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) and allow camera access. The browser camera requires `localhost` or HTTPS.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Direct printer connection
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The Next.js server opens a TCP connection directly to the configured printer; no printer bridge or browser plugin is used. Run the server on the same LAN as the printer. The printer must accept ESC/POS raster commands over raw TCP (commonly port `9100`).
 
-## Learn More
+- `PRINTER_IP`: printer's IPv4 or IPv6 address.
+- `PRINTER_PORT`: raw TCP port; defaults to `9100`.
+- `PRINTER_WIDTH`: ticket content width in dots; use `384` for many 58 mm printers or `576` for many 80 mm printers.
+- `PRINTER_HEAD_WIDTH`: raster width sent to the printer; defaults to `PRINTER_WIDTH`. Set to `576` when a 384-dot (58 mm) roll is centered inside an 80 mm printer, so the ticket is padded and centered on the wider printhead. For a dedicated 58 mm printer, leave it at `384`.
 
-To learn more about Next.js, take a look at the following resources:
+The ticket is sent as a monochrome raster image and the app sends a cut command after printing. Printer support and cut behavior vary by model; check the printer's documentation if the output is blank or does not cut.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Printing will not work from a hosted server unless that server can reach the printer on its LAN. For a booth, run the Next.js server on the booth computer and open it from that computer or another device on the same network.
