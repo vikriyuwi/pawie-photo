@@ -37,6 +37,11 @@ export default function Home() {
   const [ticketError, setTicketError] = useState("");
   const [cameraReady, setCameraReady] = useState(false);
   const [printing, setPrinting] = useState(false);
+  // Printing needs the staff PIN: tapping Print opens this box first.
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [printNotice, setPrintNotice] = useState("");
   // The keepsake JPG, made ahead of time so a tap can save it instantly.
   const [prepared, setPrepared] = useState<{
     template: TemplateId;
@@ -110,11 +115,27 @@ export default function Home() {
     }
   }
 
-  async function printTicket() {
+  function openPinPrompt() {
+    setTicketError("");
+    setPrintNotice("");
+    setPinError("");
+    setPin("");
+    setPinOpen(true);
+  }
+
+  function closePinPrompt() {
+    setPinOpen(false);
+    setPin("");
+    setPinError("");
+  }
+
+  async function printTicket(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const sheet = printSheetRef.current;
-    if (!hasPhotos || printing || !sheet) return;
+    if (!hasPhotos || printing || !sheet || !pin.trim()) return;
     setPrinting(true);
     setTicketError("");
+    setPinError("");
 
     try {
       // PNG, not JPEG: compression ripples around text would print as stray dots.
@@ -127,11 +148,24 @@ export default function Home() {
       const response = await fetch("/api/print", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image, jobId: newPrintJobId() }),
+        body: JSON.stringify({ image, jobId: newPrintJobId(), pin: pin.trim() }),
       });
-      const result = (await response.json()) as { error?: string; message?: string };
+      const result = (await response.json()) as {
+        error?: string;
+        message?: string;
+        code?: string;
+      };
+      if (response.status === 401 || response.status === 429) {
+        // Wrong PIN or locked out: keep the box open so staff can try again.
+        setPinError(result.error ?? "Wrong PIN.");
+        setPin("");
+        return;
+      }
       if (!response.ok) throw new Error(result.error ?? "The receipt could not be printed.");
+      closePinPrompt();
+      setPrintNotice(result.message ?? "Sent to the printer.");
     } catch (error) {
+      closePinPrompt();
       setTicketError(
         error instanceof Error ? error.message : "The receipt could not be printed.",
       );
@@ -317,15 +351,51 @@ export default function Home() {
           {PRINTING_ENABLED && (
             <>
               <PrintKeepsake template={template} photos={usedPhotos} sheetRef={printSheetRef} />
-              <button
-                className="button button-print"
-                disabled={!canPrint}
-                onClick={printTicket}
-                type="button"
-              >
-                <span aria-hidden="true">{printing ? "…" : "↗"}</span>
-                {printing ? "Printing…" : `Print my ${templateLabel.toLowerCase()}`}
-              </button>
+              {pinOpen ? (
+                <form className="pin-prompt" onSubmit={printTicket}>
+                  <label htmlFor="print-pin">Staff PIN to print</label>
+                  <div className="pin-row">
+                    <input
+                      autoComplete="off"
+                      autoFocus
+                      disabled={printing}
+                      id="print-pin"
+                      inputMode="numeric"
+                      maxLength={12}
+                      onChange={(event) => setPin(event.target.value)}
+                      placeholder="••••"
+                      type="password"
+                      value={pin}
+                    />
+                    <button
+                      className="button button-print"
+                      disabled={!canPrint || !pin.trim()}
+                      type="submit"
+                    >
+                      {printing ? "Printing…" : "Print"}
+                    </button>
+                  </div>
+                  {pinError && <p className="message error-message">{pinError}</p>}
+                  <button
+                    className="pin-cancel"
+                    disabled={printing}
+                    onClick={closePinPrompt}
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <button
+                  className="button button-print"
+                  disabled={!canPrint}
+                  onClick={openPinPrompt}
+                  type="button"
+                >
+                  <span aria-hidden="true">↗</span>
+                  {`Print my ${templateLabel.toLowerCase()}`}
+                </button>
+              )}
             </>
           )}
           <button
@@ -338,6 +408,7 @@ export default function Home() {
             Download as JPG
           </button>
           {ticketError && <p className="message error-message">{ticketError}</p>}
+          {printNotice && !ticketError && <p className="message success-message">{printNotice}</p>}
           {!hasPhotos && !ticketError && (
             <p className="print-hint">
               {needed === 1 ? "Take a photo" : "Take both photos"} to{" "}

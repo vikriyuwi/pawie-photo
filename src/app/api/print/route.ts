@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import sharp from "sharp";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -55,6 +56,51 @@ function dither(image: Buffer, width: number, height: number) {
     }
   }
   return output;
+}
+
+// Staff unlock each print with PRINT_PIN. Too many wrong PINs from one address
+// lock it out for a while, so a short PIN can't simply be guessed.
+const MAX_PIN_FAILURES = 5;
+const PIN_LOCKOUT_MS = 5 * 60 * 1000;
+const pinFailures = new Map<string, { count: number; lockedUntil: number }>();
+
+function clientAddress(request: Request) {
+  return (
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "unknown"
+  );
+}
+
+function pinMatches(given: string, expected: string) {
+  // Compare fixed-length hashes in constant time, so timing reveals nothing.
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+function lockoutSecondsLeft(address: string) {
+  const entry = pinFailures.get(address);
+  if (!entry || entry.lockedUntil <= Date.now()) return 0;
+  return Math.ceil((entry.lockedUntil - Date.now()) / 1000);
+}
+
+function recordPinFailure(address: string) {
+  const now = Date.now();
+  const entry = pinFailures.get(address);
+  // A lockout that has run out starts the count again.
+  const lockoutOver = entry !== undefined && entry.count >= MAX_PIN_FAILURES && entry.lockedUntil <= now;
+  const count = lockoutOver ? 1 : (entry?.count ?? 0) + 1;
+  pinFailures.set(address, {
+    count,
+    lockedUntil: count >= MAX_PIN_FAILURES ? now + PIN_LOCKOUT_MS : 0,
+  });
+  // Keep the map small on a long-running server.
+  if (pinFailures.size > 1000) {
+    for (const [key, value] of pinFailures) {
+      if (value.lockedUntil <= now) pinFailures.delete(key);
+    }
+  }
 }
 
 type PrintService = {
@@ -118,6 +164,7 @@ async function serviceErrorMessage(response: Response) {
 
 export async function POST(request: Request) {
   const service = printServiceConfig();
+  const printPin = process.env.PRINT_PIN?.trim();
   const width = Number(process.env.PRINTER_WIDTH ?? "576");
 
   if (!service) {
@@ -130,8 +177,21 @@ export async function POST(request: Request) {
     );
   }
 
+  if (!printPin) {
+    return Response.json({ error: "Printing is not set up. Set PRINT_PIN." }, { status: 503 });
+  }
+
   if (width !== 384 && width !== 576) {
     return Response.json({ error: "PRINTER_WIDTH must be 384 or 576 dots." }, { status: 500 });
+  }
+
+  const address = clientAddress(request);
+  const lockedFor = lockoutSecondsLeft(address);
+  if (lockedFor > 0) {
+    return Response.json(
+      { error: `Too many wrong PINs. Try again in ${Math.ceil(lockedFor / 60)} min.` },
+      { status: 429, headers: { "retry-after": String(lockedFor) } },
+    );
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
@@ -167,7 +227,18 @@ export async function POST(request: Request) {
     return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
 
-  const { image: source, jobId } = (payload ?? {}) as { image?: unknown; jobId?: unknown };
+  const { image: source, jobId, pin } = (payload ?? {}) as {
+    image?: unknown;
+    jobId?: unknown;
+    pin?: unknown;
+  };
+
+  if (typeof pin !== "string" || !pinMatches(pin.trim(), printPin)) {
+    recordPinFailure(address);
+    return Response.json({ error: "Wrong PIN.", code: "wrong_pin" }, { status: 401 });
+  }
+  pinFailures.delete(address);
+
   if (typeof source !== "string") {
     return Response.json({ error: "A receipt image is required." }, { status: 400 });
   }
