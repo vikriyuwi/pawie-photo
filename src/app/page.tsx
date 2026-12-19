@@ -15,6 +15,16 @@ import { renderKeepsakeJpeg, saveImage } from "./save-image";
 
 const PRINTING_ENABLED = process.env.PRINTING_ENABLED === "true";
 
+// One ID per tap on Print. The server turns it into the print service's
+// idempotency key, so a retried request never prints twice.
+function newPrintJobId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  // randomUUID needs HTTPS; getRandomValues also works on a plain-HTTP LAN address.
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 export default function Home() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const keepsakeRef = useRef<HTMLDivElement>(null);
@@ -117,7 +127,7 @@ export default function Home() {
       const response = await fetch("/api/print", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image }),
+        body: JSON.stringify({ image, jobId: newPrintJobId() }),
       });
       const result = (await response.json()) as { error?: string; message?: string };
       if (!response.ok) throw new Error(result.error ?? "The receipt could not be printed.");

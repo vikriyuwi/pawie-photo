@@ -2,10 +2,17 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   env: {
-    // Vercel sets VERCEL=1 while building. Its servers can't reach the booth's
-    // printer on the local network, so printing is only offered when the app
-    // runs on a machine at the booth (npm run dev or npm start).
-    PRINTING_ENABLED: process.env.VERCEL ? "false" : "true",
+    // Printing goes through the Pawie print service, so it works locally and on
+    // Vercel alike. The print button only shows when the service is set up.
+    PRINTING_ENABLED: [
+      "PAWIE_URL",
+      "BUSINESS_ID",
+      "BRANCH_ID",
+      "PAWIE_API_KEY",
+      "PRINTER_ID",
+    ].every((name) => process.env[name]?.trim())
+      ? "true"
+      : "false",
   },
   cacheComponents: true,
   partialPrefetching: true,

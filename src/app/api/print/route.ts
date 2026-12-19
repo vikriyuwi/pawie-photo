@@ -1,10 +1,9 @@
-import { isIP } from "node:net";
-import net from "node:net";
 import sharp from "sharp";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_REQUEST_BYTES = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 1024;
 const MAX_IMAGE_HEIGHT = 6000;
+const PRINT_SERVICE_TIMEOUT_MS = 15_000;
 
 // Thermal dots bleed, so prints come out much darker than the screen.
 // PRINT_GAMMA lifts the midtones: raise it if prints are too dark, lower it if
@@ -58,109 +57,81 @@ function dither(image: Buffer, width: number, height: number) {
   return output;
 }
 
-function escPosRaster(image: Buffer, width: number, height: number) {
-  const bytesPerRow = Math.ceil(width / 8);
-  const raster = Buffer.alloc(bytesPerRow * height);
+type PrintService = {
+  jobsUrl: string;
+  apiKey: string;
+  printerId: string;
+};
 
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      if (image[y * width + x] < 128) {
-        raster[y * bytesPerRow + Math.floor(x / 8)] |= 0x80 >> (x % 8);
-      }
-    }
-  }
+// The Pawie print service: jobs are queued in the cloud and printed by the
+// booth printer, so this works from any server, Vercel included.
+function printServiceConfig(): PrintService | null {
+  const baseUrl = process.env.PAWIE_URL?.trim().replace(/\/+$/, "");
+  const businessId = process.env.BUSINESS_ID?.trim();
+  const branchId = process.env.BRANCH_ID?.trim();
+  const apiKey = process.env.PAWIE_API_KEY?.trim();
+  const printerId = process.env.PRINTER_ID?.trim();
+  if (!baseUrl || !businessId || !branchId || !apiKey || !printerId) return null;
 
-  return Buffer.concat([
-    Buffer.from([0x1b, 0x40]),
-    Buffer.from([
-      0x1d,
-      0x76,
-      0x30,
-      0x00,
-      bytesPerRow & 0xff,
-      (bytesPerRow >> 8) & 0xff,
-      height & 0xff,
-      (height >> 8) & 0xff,
-    ]),
-    raster,
-    Buffer.from([0x1b, 0x64, 0x03, 0x1d, 0x56, 0x00]),
-  ]);
+  const jobsUrl =
+    `${baseUrl}/api/v1/businesses/${encodeURIComponent(businessId)}` +
+    `/branches/${encodeURIComponent(branchId)}/print-jobs`;
+  return { jobsUrl, apiKey, printerId };
 }
 
-function centerImage(image: Buffer, width: number, headWidth: number, height: number) {
-  if (headWidth === width) return image;
-
-  const centered = Buffer.alloc(headWidth * height, 0xff);
-  const leftOffset = Math.floor((headWidth - width) / 2);
-  for (let y = 0; y < height; y += 1) {
-    image.copy(centered, y * headWidth + leftOffset, y * width, (y + 1) * width);
-  }
-  return centered;
-}
-
-function sendToPrinter(host: string, port: number, data: Buffer) {
-  return new Promise<void>((resolve, reject) => {
-    const socket = net.createConnection({ host, port });
-    let settled = false;
-
-    const fail = (error: Error) => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      reject(error);
-    };
-
-    socket.setTimeout(8000);
-    socket.once("timeout", () => fail(new Error("Printer connection timed out.")));
-    socket.once("error", fail);
-    socket.once("connect", () => {
-      socket.end(data, () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      });
+async function sendPrintJob(service: PrintService, jobId: string, image: string) {
+  const request = () =>
+    fetch(service.jobsUrl, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${service.apiKey}`,
+        "content-type": "application/json",
+        // Same key on retry = prints once.
+        "idempotency-key": `photo-${jobId}`,
+      },
+      body: JSON.stringify({ printer_id: service.printerId, image }),
+      signal: AbortSignal.timeout(PRINT_SERVICE_TIMEOUT_MS),
     });
-  });
+
+  // One retry for network failures and server errors; the idempotency key
+  // makes sure a job that did reach the service is not printed twice.
+  try {
+    const response = await request();
+    if (response.status < 500) return response;
+  } catch (error) {
+    console.warn("Print service request failed, retrying:", error);
+  }
+  return request();
+}
+
+async function serviceErrorMessage(response: Response) {
+  const text = await response.text().catch(() => "");
+  try {
+    const body = JSON.parse(text) as { error?: unknown; message?: unknown };
+    const message = body.error ?? body.message;
+    if (typeof message === "string" && message.trim()) return message.trim().slice(0, 200);
+  } catch {
+    // Not JSON: fall through to the raw text.
+  }
+  return text.trim().slice(0, 200);
 }
 
 export async function POST(request: Request) {
-  // On Vercel the printer is out of reach (it sits on the booth's local
-  // network), so refuse at once instead of waiting for a connection timeout.
-  if (process.env.VERCEL) {
-    return Response.json(
-      { error: "Printing is only available at the booth." },
-      { status: 404 },
-    );
-  }
-
-  const host = process.env.PRINTER_IP?.trim() ?? "";
-  const port = Number(process.env.PRINTER_PORT ?? "9100");
+  const service = printServiceConfig();
   const width = Number(process.env.PRINTER_WIDTH ?? "576");
-  const headWidth = Number(process.env.PRINTER_HEAD_WIDTH ?? width);
 
-  if (!isIP(host)) {
+  if (!service) {
     return Response.json(
-      { error: "Set PRINTER_IP to the printer's IP address in .env.local." },
+      {
+        error:
+          "Printing is not set up. Set PAWIE_URL, BUSINESS_ID, BRANCH_ID, PAWIE_API_KEY and PRINTER_ID.",
+      },
       { status: 503 },
     );
   }
 
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    return Response.json({ error: "PRINTER_PORT must be between 1 and 65535." }, { status: 500 });
-  }
-
   if (width !== 384 && width !== 576) {
     return Response.json({ error: "PRINTER_WIDTH must be 384 or 576 dots." }, { status: 500 });
-  }
-
-  if (
-    (headWidth !== 384 && headWidth !== 576) ||
-    headWidth < width
-  ) {
-    return Response.json(
-      { error: "PRINTER_HEAD_WIDTH must be 384 or 576 dots and at least PRINTER_WIDTH." },
-      { status: 500 },
-    );
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
@@ -196,9 +167,14 @@ export async function POST(request: Request) {
     return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
 
-  const source = (payload as { image?: unknown } | null)?.image;
+  const { image: source, jobId } = (payload ?? {}) as { image?: unknown; jobId?: unknown };
   if (typeof source !== "string") {
     return Response.json({ error: "A receipt image is required." }, { status: 400 });
+  }
+
+  // The browser makes one job ID per tap on Print; it becomes the idempotency key.
+  if (typeof jobId !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(jobId)) {
+    return Response.json({ error: "A valid print job ID is required." }, { status: 400 });
   }
 
   const match = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(source);
@@ -206,12 +182,13 @@ export async function POST(request: Request) {
     return Response.json({ error: "Receipt image must be a PNG or JPEG under 8 MB." }, { status: 400 });
   }
 
-  const input = Buffer.from(match[1], "base64");
-  let image: Buffer;
-  let imageWidth: number;
-  let imageHeight: number;
+  // Shrink to the printer's width and dither here, with the tone curve tuned
+  // for thermal paper, and send the service a plain black-and-white PNG.
+  let printImage: string;
   try {
-    const result = await sharp(input, { limitInputPixels: 40_000_000 })
+    const { data, info } = await sharp(Buffer.from(match[1], "base64"), {
+      limitInputPixels: 40_000_000,
+    })
       .rotate()
       .resize({ width, height: MAX_IMAGE_HEIGHT, fit: "inside", withoutEnlargement: true })
       .greyscale()
@@ -220,35 +197,40 @@ export async function POST(request: Request) {
       .raw()
       .toBuffer({ resolveWithObject: true });
 
-    image = result.data;
-    imageWidth = result.info.width;
-    imageHeight = result.info.height;
-    if (
-      imageWidth !== width ||
-      imageHeight > MAX_IMAGE_HEIGHT ||
-      result.info.channels !== 1
-    ) {
+    if (info.width !== width || info.height > MAX_IMAGE_HEIGHT || info.channels !== 1) {
       return Response.json(
         { error: "Receipt image could not be formatted for this printer." },
         { status: 400 },
       );
     }
+
+    const png = await sharp(dither(data, info.width, info.height), {
+      raw: { width: info.width, height: info.height, channels: 1 },
+    })
+      .png({ palette: true, colours: 2 })
+      .toBuffer();
+    printImage = `data:image/png;base64,${png.toString("base64")}`;
   } catch {
     return Response.json({ error: "Receipt image could not be decoded." }, { status: 400 });
   }
 
   try {
-    const ditheredImage = dither(image, imageWidth, imageHeight);
-    const centeredImage = centerImage(ditheredImage, width, headWidth, imageHeight);
-    const commands = escPosRaster(centeredImage, headWidth, imageHeight);
-    await sendToPrinter(host, port, commands);
+    const response = await sendPrintJob(service, jobId, printImage);
+    if (!response.ok) {
+      const detail = await serviceErrorMessage(response);
+      console.error(`Print service refused job photo-${jobId}: ${response.status} ${detail}`);
+      return Response.json(
+        {
+          error: `The print service did not accept the job (${response.status})${detail ? `: ${detail}` : "."}`,
+        },
+        { status: 502 },
+      );
+    }
     return Response.json({ message: "Sent to the printer." });
   } catch (error) {
-    console.error("Could not print receipt:", error);
+    console.error(`Could not reach the print service for job photo-${jobId}:`, error);
     return Response.json(
-      {
-        error: `Could not print to ${host}:${port}. Check the printer is online and accepts ESC/POS on this port.`,
-      },
+      { error: "Could not reach the print service. Check the connection and try again." },
       { status: 502 },
     );
   }

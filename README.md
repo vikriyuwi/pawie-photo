@@ -1,6 +1,6 @@
 # Little Photo Club
 
-A tiny Next.js photo booth: capture two photos, preview them in a boarding-pass frame, and send the receipt directly to a network thermal printer.
+A tiny Next.js photo booth: capture one or two photos, pick a frame, then download it or print it on the booth's thermal printer through the Pawie print service.
 
 ## Run locally
 
@@ -9,7 +9,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Set `PRINTER_IP` in `.env.local` to the printer's IP address, then start the app:
+Fill in the Pawie print service settings in `.env.local` (see below), then start the app:
 
 ```bash
 npm run dev
@@ -17,15 +17,14 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) and allow camera access. The browser camera requires `localhost` or HTTPS.
 
-## Direct printer connection
+## Printing
 
-The Next.js server opens a TCP connection directly to the configured printer; no printer bridge or browser plugin is used. Run the server on the same LAN as the printer. The printer must accept ESC/POS raster commands over raw TCP (commonly port `9100`).
+The server sends each print to the Pawie print service, which queues it for the booth printer. Because nothing connects to the printer directly, printing works from any server, Vercel included. Set these in `.env.local` locally and in the Vercel project's environment variables:
 
-- `PRINTER_IP`: printer's IPv4 or IPv6 address.
-- `PRINTER_PORT`: raw TCP port; defaults to `9100`.
-- `PRINTER_WIDTH`: ticket content width in dots; use `384` for many 58 mm printers or `576` for many 80 mm printers.
-- `PRINTER_HEAD_WIDTH`: raster width sent to the printer; defaults to `PRINTER_WIDTH`. Set to `576` when a 384-dot (58 mm) roll is centered inside an 80 mm printer, so the ticket is padded and centered on the wider printhead. For a dedicated 58 mm printer, leave it at `384`.
+- `PAWIE_URL`: base URL of the Pawie API.
+- `BUSINESS_ID`, `BRANCH_ID`: the business and branch the printer belongs to.
+- `PAWIE_API_KEY`: API key, sent as a bearer token. Keep it secret; it is only used on the server.
+- `PRINTER_ID`: the printer to send jobs to.
+- `PRINTER_WIDTH`: paper width in dots; `576` for most 80 mm printers (the default), `384` for 58 mm.
 
-The ticket is sent as a monochrome raster image and the app sends a cut command after printing. Printer support and cut behavior vary by model; check the printer's documentation if the output is blank or does not cut.
-
-Printing will not work from a hosted server unless that server can reach the printer on its LAN. For a booth, run the Next.js server on the booth computer and open it from that computer or another device on the same network.
+The print button only appears when all five Pawie settings are present when the app is built. Before sending, the server shrinks the print version of the frame to `PRINTER_WIDTH` and dithers it with a tone curve tuned for thermal paper, so the service receives a black-and-white PNG. Each tap on Print gets its own idempotency key, `photo-<id>`; if the request fails on the way, the server retries once with the same key so the job still prints only once.
