@@ -36,6 +36,11 @@ export default function Home() {
   const [cameraError, setCameraError] = useState("");
   const [ticketError, setTicketError] = useState("");
   const [cameraReady, setCameraReady] = useState(false);
+  // Front cameras are shown and saved mirrored, like a mirror; back cameras
+  // are not, so text behind the guest reads the right way round.
+  const [mirrored, setMirrored] = useState(true);
+  const [canSwitchCamera, setCanSwitchCamera] = useState(false);
+  const [switchingCamera, setSwitchingCamera] = useState(false);
   const [printing, setPrinting] = useState(false);
   // Printing needs the staff PIN: tapping Print opens this box first.
   const [pinOpen, setPinOpen] = useState(false);
@@ -61,6 +66,13 @@ export default function Home() {
     };
   }, []);
 
+  function attachStream(stream: MediaStream) {
+    streamRef.current = stream;
+    if (videoRef.current) videoRef.current.srcObject = stream;
+    const settings = stream.getVideoTracks()[0]?.getSettings();
+    setMirrored(settings?.facingMode !== "environment");
+  }
+
   async function startCamera() {
     setCameraError("");
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -74,11 +86,62 @@ export default function Home() {
         audio: false,
         video: { facingMode: "user" },
       });
-      streamRef.current = stream;
-      if (videoRef.current) videoRef.current.srcObject = stream;
+      attachStream(stream);
       setCameraReady(true);
+      // Only offer switching when there is another camera to switch to. The
+      // list is complete only once camera permission has been given.
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setCanSwitchCamera(devices.filter((device) => device.kind === "videoinput").length > 1);
     } catch {
       setCameraError("Camera access is off. Allow camera permission and try again.");
+    }
+  }
+
+  // Phones: flip between the front and back camera. Computers, which have no
+  // "front" or "back": move on to the next webcam in the list.
+  async function switchCamera() {
+    const current = streamRef.current?.getVideoTracks()[0];
+    if (!current || switchingCamera) return;
+    setSwitchingCamera(true);
+    setCameraError("");
+
+    const currentSettings = current.getSettings();
+    const nextFacing = currentSettings.facingMode === "environment" ? "user" : "environment";
+    // Some phones can only open one camera at a time, so stop this one first.
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+
+    const open = (video: MediaTrackConstraints) =>
+      navigator.mediaDevices.getUserMedia({ audio: false, video });
+
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await open({ facingMode: { exact: nextFacing } });
+      } catch {
+        const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(
+          (device) => device.kind === "videoinput",
+        );
+        const index = cameras.findIndex((camera) => camera.deviceId === currentSettings.deviceId);
+        const next = cameras[(index + 1) % cameras.length];
+        stream = await open({ deviceId: { exact: next.deviceId } });
+      }
+      attachStream(stream);
+    } catch {
+      // Could not open another camera: go back to the one that was working.
+      try {
+        attachStream(
+          await open(
+            currentSettings.deviceId
+              ? { deviceId: { exact: currentSettings.deviceId } }
+              : { facingMode: "user" },
+          ),
+        );
+      } catch {
+        setCameraReady(false);
+      }
+      setCameraError("Could not switch camera. Try again.");
+    } finally {
+      setSwitchingCamera(false);
     }
   }
 
@@ -98,8 +161,10 @@ export default function Home() {
       return;
     }
 
-    context.translate(canvas.width, 0);
-    context.scale(-1, 1);
+    if (mirrored) {
+      context.translate(canvas.width, 0);
+      context.scale(-1, 1);
+    }
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     setPhotos((current) =>
       current.length < needed ? [...current, canvas.toDataURL("image/jpeg", 0.9)] : current,
@@ -256,7 +321,13 @@ export default function Home() {
           </div>
 
           <div className={`camera-view${cameraReady ? " is-live" : ""}`}>
-            <video ref={videoRef} autoPlay muted playsInline />
+            <video
+              className={mirrored ? undefined : "is-unmirrored"}
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+            />
             {!cameraReady && (
               <div className="camera-empty">
                 <span className="camera-icon" aria-hidden="true">✳</span>
@@ -280,6 +351,27 @@ export default function Home() {
               >
                 <span aria-hidden="true">◎</span>
                 {hasPhotos ? (needed === 1 ? "Photo captured" : "All photos captured") : "Take a photo"}
+              </button>
+            )}
+            {cameraReady && canSwitchCamera && (
+              <button
+                aria-label="Switch camera"
+                className="button button-switch"
+                disabled={switchingCamera}
+                onClick={switchCamera}
+                title="Switch camera"
+                type="button"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+                  <path
+                    d="M4 8h3l2-3h6l2 3h3v11H4z M9.5 13.5a2.5 2.5 0 0 0 4.6 1.3 M14.5 12.5a2.5 2.5 0 0 0-4.6-1.3 M14.6 15.6l-.5-.8.9-.2 M9.4 10.4l.5.8-.9.2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.6"
+                  />
+                </svg>
               </button>
             )}
             <span className="photo-count">

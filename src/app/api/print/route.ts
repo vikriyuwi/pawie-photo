@@ -150,16 +150,27 @@ async function sendPrintJob(service: PrintService, jobId: string, image: string)
   return request();
 }
 
-async function serviceErrorMessage(response: Response) {
+// Pawie errors look like {"error": {"code", "message", "request_id"}}; older or
+// other services may send {"error": "..."} or {"message": "..."}.
+async function serviceError(response: Response) {
   const text = await response.text().catch(() => "");
+  let message = text.trim();
+  let requestId = "";
   try {
-    const body = JSON.parse(text) as { error?: unknown; message?: unknown };
-    const message = body.error ?? body.message;
-    if (typeof message === "string" && message.trim()) return message.trim().slice(0, 200);
+    const body = JSON.parse(text) as {
+      error?: string | { message?: unknown; request_id?: unknown };
+      message?: unknown;
+    };
+    const candidate =
+      typeof body.error === "object" ? body.error?.message : (body.error ?? body.message);
+    if (typeof candidate === "string" && candidate.trim()) message = candidate.trim();
+    if (typeof body.error === "object" && typeof body.error?.request_id === "string") {
+      requestId = body.error.request_id;
+    }
   } catch {
-    // Not JSON: fall through to the raw text.
+    // Not JSON: keep the raw text.
   }
-  return text.trim().slice(0, 200);
+  return { message: message.slice(0, 200), requestId, raw: text.slice(0, 500) };
 }
 
 export async function POST(request: Request) {
@@ -288,11 +299,21 @@ export async function POST(request: Request) {
   try {
     const response = await sendPrintJob(service, jobId, printImage);
     if (!response.ok) {
-      const detail = await serviceErrorMessage(response);
-      console.error(`Print service refused job photo-${jobId}: ${response.status} ${detail}`);
+      const detail = await serviceError(response);
+      console.error(
+        `Print service refused job photo-${jobId}: ${response.status}` +
+          (detail.requestId ? ` (request ${detail.requestId})` : "") +
+          ` ${detail.raw}`,
+      );
+      // A 404 almost always means one of the IDs in the address is wrong.
+      const hint =
+        response.status === 404 ? " Check BUSINESS_ID, BRANCH_ID and PRINTER_ID." : "";
       return Response.json(
         {
-          error: `The print service did not accept the job (${response.status})${detail ? `: ${detail}` : "."}`,
+          error:
+            `The print service did not accept the job (${response.status})` +
+            (detail.message ? `: ${detail.message}` : ".") +
+            hint,
         },
         { status: 502 },
       );

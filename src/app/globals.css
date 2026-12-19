@@ -235,6 +235,25 @@ a:focus-visible {
   transform: scaleX(-1);
 }
 
+/* Back cameras show the scene as it is, not mirrored. */
+.camera-view video.is-unmirrored {
+  transform: none;
+}
+
+.button.button-switch {
+  width: 46px;
+  min-width: 46px;
+  flex: none;
+  padding: 0;
+  border: 1px solid rgba(34, 35, 31, 0.25);
+  background: #fffefa;
+  color: var(--ink);
+}
+
+.button.button-switch:not(:disabled):hover {
+  background: #f0eee6;
+}
+
 .camera-empty {
   position: absolute;
   inset: 0;
@@ -665,6 +684,12 @@ a:focus-visible {
     min-height: 52px;
     flex: 1;
     font-size: 14px;
+  }
+
+  .button.button-switch {
+    width: 52px;
+    min-width: 52px;
+    min-height: 52px;
   }
 
   .photo-count {
