@@ -227,17 +227,62 @@ a:focus-visible {
   border-width: 0 1px 1px 0;
 }
 
+.camera-view {
+  /* One finger still scrolls the page; two fingers pinch to zoom. */
+  touch-action: pan-y;
+}
+
 .camera-view video {
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
-  transform: scaleX(-1);
+  transform: scaleX(-1) scale(var(--zoom, 1));
+  transition: transform 80ms linear;
 }
 
 /* Back cameras show the scene as it is, not mirrored. */
 .camera-view video.is-unmirrored {
-  transform: none;
+  transform: scale(var(--zoom, 1));
+}
+
+.zoom-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.zoom-control input[type="range"] {
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--purple);
+}
+
+.zoom-step {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 1px solid rgba(34, 35, 31, 0.2);
+  border-radius: 50%;
+  background: #fffefa;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.zoom-step:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.zoom-value {
+  min-width: 42px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: right;
 }
 
 .button.button-switch {
@@ -684,6 +729,19 @@ a:focus-visible {
     min-height: 52px;
     flex: 1;
     font-size: 14px;
+  }
+
+  .zoom-step {
+    width: 44px;
+    height: 44px;
+  }
+
+  .zoom-control input[type="range"] {
+    height: 44px;
+  }
+
+  .zoom-value {
+    font-size: 13px;
   }
 
   .button.button-switch {

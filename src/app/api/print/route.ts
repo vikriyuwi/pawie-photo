@@ -137,6 +137,10 @@ async function sendPrintJob(service: PrintService, jobId: string, image: string)
       },
       body: JSON.stringify({ printer_id: service.printerId, image }),
       signal: AbortSignal.timeout(PRINT_SERVICE_TIMEOUT_MS),
+      // Never follow redirects: on a redirect to another host (such as adding
+      // "www.") fetch drops the Authorization header, and the service then
+      // answers 401. Report the redirect instead, so PAWIE_URL can be fixed.
+      redirect: "manual",
     });
 
   // One retry for network failures and server errors; the idempotency key
@@ -267,6 +271,7 @@ export async function POST(request: Request) {
   // Shrink to the printer's width and dither here, with the tone curve tuned
   // for thermal paper, and send the service a plain black-and-white PNG.
   let printImage: string;
+  let printSize = "";
   try {
     const { data, info } = await sharp(Buffer.from(match[1], "base64"), {
       limitInputPixels: 40_000_000,
@@ -292,12 +297,24 @@ export async function POST(request: Request) {
       .png({ palette: true, colours: 2 })
       .toBuffer();
     printImage = `data:image/png;base64,${png.toString("base64")}`;
+    printSize = `${info.width}×${info.height} dots, ${Math.round(png.length / 1024)} KB`;
   } catch {
     return Response.json({ error: "Receipt image could not be decoded." }, { status: 400 });
   }
 
   try {
     const response = await sendPrintJob(service, jobId, printImage);
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      const target = location ? new URL(location, service.jobsUrl).origin : "another address";
+      console.error(`PAWIE_URL redirects (${response.status}) to ${target}; set PAWIE_URL to it.`);
+      return Response.json(
+        {
+          error: `Printing is misconfigured: PAWIE_URL redirects to ${target}. Set PAWIE_URL to that address.`,
+        },
+        { status: 502 },
+      );
+    }
     if (!response.ok) {
       const detail = await serviceError(response);
       console.error(
@@ -318,6 +335,10 @@ export async function POST(request: Request) {
         { status: 502 },
       );
     }
+    // Log what the service says about the job (its ID and status), so a print
+    // that comes out wrong can be traced with the service's support.
+    const accepted = (await response.text().catch(() => "")).slice(0, 500);
+    console.info(`Print job photo-${jobId} accepted (${printSize}): ${response.status} ${accepted}`);
     return Response.json({ message: "Sent to the printer." });
   } catch (error) {
     console.error(`Could not reach the print service for job photo-${jobId}:`, error);

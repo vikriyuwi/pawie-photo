@@ -15,6 +15,25 @@ import { renderKeepsakeJpeg, saveImage } from "./save-image";
 
 const PRINTING_ENABLED = process.env.PRINTING_ENABLED === "true";
 
+// Zoom uses the camera's own zoom where the browser offers it (sharpest), and
+// otherwise zooms digitally: the preview is enlarged and the photo cropped.
+type ZoomRange = { min: number; max: number; step: number; hardware: boolean };
+const DIGITAL_ZOOM: ZoomRange = { min: 1, max: 3, step: 0.1, hardware: false };
+const MAX_HARDWARE_ZOOM = 5;
+
+function zoomRangeFor(track: MediaStreamTrack | undefined): ZoomRange {
+  const zoom = (
+    track?.getCapabilities?.() as { zoom?: { min: number; max: number; step?: number } } | undefined
+  )?.zoom;
+  if (!zoom || !(zoom.max > zoom.min)) return DIGITAL_ZOOM;
+  return {
+    min: zoom.min,
+    max: Math.min(zoom.max, Math.max(zoom.min + 1, MAX_HARDWARE_ZOOM)),
+    step: zoom.step || 0.1,
+    hardware: true,
+  };
+}
+
 // One ID per tap on Print. The server turns it into the print service's
 // idempotency key, so a retried request never prints twice.
 function newPrintJobId() {
@@ -41,6 +60,14 @@ export default function Home() {
   const [mirrored, setMirrored] = useState(true);
   const [canSwitchCamera, setCanSwitchCamera] = useState(false);
   const [switchingCamera, setSwitchingCamera] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [zoomRange, setZoomRange] = useState<ZoomRange>(DIGITAL_ZOOM);
+  // Fingers on the camera view, for pinch-to-zoom.
+  const pinchRef = useRef<{
+    pointers: Map<number, { x: number; y: number }>;
+    startDistance: number;
+    startZoom: number;
+  }>({ pointers: new Map(), startDistance: 0, startZoom: 1 });
   const [printing, setPrinting] = useState(false);
   // Printing needs the staff PIN: tapping Print opens this box first.
   const [pinOpen, setPinOpen] = useState(false);
@@ -69,8 +96,54 @@ export default function Home() {
   function attachStream(stream: MediaStream) {
     streamRef.current = stream;
     if (videoRef.current) videoRef.current.srcObject = stream;
-    const settings = stream.getVideoTracks()[0]?.getSettings();
+    const track = stream.getVideoTracks()[0];
+    const settings = track?.getSettings();
     setMirrored(settings?.facingMode !== "environment");
+    // Each camera has its own zoom range, so start every camera zoomed out.
+    const range = zoomRangeFor(track);
+    setZoomRange(range);
+    setZoom(range.min);
+    if (range.hardware) applyHardwareZoom(track, range.min);
+  }
+
+  function applyHardwareZoom(track: MediaStreamTrack | undefined, level: number) {
+    track
+      ?.applyConstraints({ advanced: [{ zoom: level } as MediaTrackConstraintSet] })
+      .catch(() => {});
+  }
+
+  function setZoomLevel(level: number) {
+    const steps = Math.round((level - zoomRange.min) / zoomRange.step);
+    const next = Math.min(zoomRange.max, Math.max(zoomRange.min, zoomRange.min + steps * zoomRange.step));
+    const rounded = Math.round(next * 100) / 100;
+    setZoom(rounded);
+    if (zoomRange.hardware) applyHardwareZoom(streamRef.current?.getVideoTracks()[0], rounded);
+  }
+
+  function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    const pinch = pinchRef.current;
+    pinch.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch.pointers.size === 2) {
+      const [a, b] = [...pinch.pointers.values()];
+      pinch.startDistance = Math.hypot(a.x - b.x, a.y - b.y);
+      pinch.startZoom = zoom;
+    }
+  }
+
+  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const pinch = pinchRef.current;
+    if (!pinch.pointers.has(event.pointerId)) return;
+    pinch.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch.pointers.size !== 2 || !pinch.startDistance || !cameraReady) return;
+    const [a, b] = [...pinch.pointers.values()];
+    const distance = Math.hypot(a.x - b.x, a.y - b.y);
+    setZoomLevel(pinch.startZoom * (distance / pinch.startDistance));
+  }
+
+  function handlePointerEnd(event: React.PointerEvent<HTMLDivElement>) {
+    const pinch = pinchRef.current;
+    pinch.pointers.delete(event.pointerId);
+    if (pinch.pointers.size < 2) pinch.startDistance = 0;
   }
 
   async function startCamera() {
@@ -152,9 +225,16 @@ export default function Home() {
       return;
     }
 
+    // Digital zoom keeps the centre of the frame, as the preview shows it.
+    const digitalZoom = zoomRange.hardware ? 1 : zoom;
+    const sourceWidth = video.videoWidth / digitalZoom;
+    const sourceHeight = video.videoHeight / digitalZoom;
+    const sourceX = (video.videoWidth - sourceWidth) / 2;
+    const sourceY = (video.videoHeight - sourceHeight) / 2;
+
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = Math.round(sourceWidth);
+    canvas.height = Math.round(sourceHeight);
     const context = canvas.getContext("2d");
     if (!context) {
       setCameraError("Your browser could not capture the photo.");
@@ -165,7 +245,17 @@ export default function Home() {
       context.translate(canvas.width, 0);
       context.scale(-1, 1);
     }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    context.drawImage(
+      video,
+      sourceX,
+      sourceY,
+      sourceWidth,
+      sourceHeight,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    );
     setPhotos((current) =>
       current.length < needed ? [...current, canvas.toDataURL("image/jpeg", 0.9)] : current,
     );
@@ -320,9 +410,19 @@ export default function Home() {
             </div>
           </div>
 
-          <div className={`camera-view${cameraReady ? " is-live" : ""}`}>
+          <div
+            className={`camera-view${cameraReady ? " is-live" : ""}`}
+            onPointerCancel={handlePointerEnd}
+            onPointerDown={handlePointerDown}
+            onPointerLeave={handlePointerEnd}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+          >
             <video
               className={mirrored ? undefined : "is-unmirrored"}
+              style={
+                { "--zoom": zoomRange.hardware ? 1 : zoom } as React.CSSProperties
+              }
               ref={videoRef}
               autoPlay
               muted
@@ -336,6 +436,41 @@ export default function Home() {
             )}
             {cameraReady && <span className="live-indicator">LIVE</span>}
           </div>
+
+          {cameraReady && (
+            <div className="zoom-control">
+              <button
+                aria-label="Zoom out"
+                className="zoom-step"
+                disabled={zoom <= zoomRange.min}
+                onClick={() => setZoomLevel(zoom - 0.5)}
+                type="button"
+              >
+                −
+              </button>
+              <input
+                aria-label="Zoom"
+                max={zoomRange.max}
+                min={zoomRange.min}
+                onChange={(event) => setZoomLevel(Number(event.target.value))}
+                step={zoomRange.step}
+                type="range"
+                value={zoom}
+              />
+              <button
+                aria-label="Zoom in"
+                className="zoom-step"
+                disabled={zoom >= zoomRange.max}
+                onClick={() => setZoomLevel(zoom + 0.5)}
+                type="button"
+              >
+                +
+              </button>
+              <span className="zoom-value" aria-live="polite">
+                {zoom.toFixed(1)}×
+              </span>
+            </div>
+          )}
 
           <div className="camera-actions">
             {!cameraReady ? (
